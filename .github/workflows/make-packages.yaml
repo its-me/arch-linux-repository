@@ -111,6 +111,7 @@ jobs:
           su - builder -c "
             export PACKAGER='${PACKAGER}'
             export COMPRESSZST='(zstd -c -T0 --ultra -20 -)'
+            paru -Syu --noconfirm --skipreview --noprogressbar &&
             paru -S ${PACKAGES} --noconfirm --skipreview --noprogressbar --removemake --mflags "--nocheck"
           "
 
