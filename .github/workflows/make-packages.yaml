@@ -103,6 +103,15 @@ jobs:
       fail-fast: false
 
     steps:
+      # makepkg refuses to run as root, and the image no longer ships a build user.
+      - name: Create build user
+        run: |
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chmod 0440 /etc/sudoers.d/builder
+
+      # --aur: the image has this repository's [aur-packages] enabled, and paru would
+      # otherwise install the already-released (outdated) package instead of building it.
       - name: Make package
         env:
           PACKAGER: Sergey Kanafyev <${{ github.event.pusher.email || 'sergeykanafyev@gmail.com' }}>
@@ -112,7 +121,7 @@ jobs:
             export PACKAGER='${PACKAGER}'
             export COMPRESSZST='(zstd -c -T0 --ultra -20 -)'
             paru -Syu --noconfirm --skipreview --noprogressbar &&
-            paru -S ${PACKAGES} --noconfirm --skipreview --noprogressbar --removemake --mflags "--nocheck"
+            paru -S --aur ${PACKAGES} --noconfirm --skipreview --noprogressbar --removemake --mflags "--nocheck"
           "
 
       - name: Copy package to workspace
