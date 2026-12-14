@@ -187,7 +187,8 @@ jobs:
               echo "$pkg: newly built, skipping"
               continue
             fi
-            existing=$(ls old-release/ | grep -Em1 "^${pkg}-[[:digit:]].*\.pkg\.tar\.zst$" || true)
+            # Take the newest if the release somehow holds several versions of a package.
+            existing=$(ls old-release/ | grep -E "^${pkg}-[[:digit:]].*\.pkg\.tar\.zst$" | sort -V | tail -n1 || true)
             if [ -n "$existing" ]; then
               echo "$pkg: reusing $existing"
               cp "old-release/$existing" repo/
@@ -235,14 +236,19 @@ jobs:
             for pkg in $(echo "$packages" | jq -r '.[]'); do
               new_name=$(ls | grep -Em1 "^${pkg}-[[:digit:]].*\.pkg\.tar\.zst$" || true)
               [ -z "$new_name" ] && continue
-              old_name=$(ls ../old-release/ | grep -Em1 "^${pkg}-[[:digit:]].*\.pkg\.tar\.zst$" || true)
-              if [ -n "$old_name" ] && [ "$old_name" = "$new_name" ] && cmp -s "$new_name" "../old-release/$old_name"; then
-                continue
-              fi
-              if [ -n "$old_name" ] && [ "$old_name" != "$new_name" ]; then
-                echo "Removing old: $old_name"
-                gh release delete-asset latest "$old_name" --repo ${{ github.repository }} --yes 2>/dev/null || true
-              fi
+              # Remove every other released version of this package, not just one, so
+              # stale versions can't pile up and be picked up again later.
+              upload=1
+              while IFS= read -r old_name; do
+                if [ "$old_name" = "$new_name" ]; then
+                  cmp -s "$new_name" "../old-release/$old_name" && upload=0
+                else
+                  echo "Removing old: $old_name"
+                  gh release delete-asset latest "$old_name" --repo ${{ github.repository }} --yes \
+                    || echo "::warning::$pkg: failed to delete old asset $old_name"
+                fi
+              done < <(ls ../old-release/ | grep -E "^${pkg}-[[:digit:]].*\.pkg\.tar\.zst$" || true)
+              [ "$upload" = 0 ] && continue
               echo "Uploading: $new_name"
               gh release upload latest "$new_name" --repo ${{ github.repository }} --clobber
             done
